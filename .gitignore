@@ -9,6 +9,7 @@ jirab.config.json.tmp-*
 logs/
 *.log
 .workbuddy/
+.workbuddy-ai/
 *.pem
 *.key
 *.p12
