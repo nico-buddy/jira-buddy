@@ -1,0 +1,15 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+jirab.config.json
+jirab.config.json.tmp-*
+logs/
+*.log
+.workbuddy/
+*.pem
+*.key
+*.p12
+*.pfx

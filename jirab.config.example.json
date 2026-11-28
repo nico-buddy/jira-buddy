@@ -1,0 +1,24 @@
+{
+  "baseUrl": "http://jira.example.com:8080",
+  "tokenEnv": "JIRAB_TOKEN",
+  "defaultFields": ["summary", "status", "issuetype", "priority", "assignee", "updated"],
+  "guard": {
+    "defaultLimit": 20,
+    "maxLimit": 100,
+    "defaultCommentLimit": 50,
+    "maxCommentLimit": 100,
+    "defaultWorklogLimit": 50,
+    "maxWorklogLimit": 100,
+    "maxAttachmentBytes": 52428800,
+    "requestTimeoutMs": 30000
+  },
+  "output": {
+    "format": "auto",
+    "maxColWidth": 60
+  },
+  "audit": {
+    "enabled": false,
+    "path": "",
+    "maxBytes": 10485760
+  }
+}
