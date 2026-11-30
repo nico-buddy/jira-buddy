@@ -4,11 +4,40 @@
 
 ## 安装
 
+需要 Node.js >= 20.12（使用原生 `fetch` 和 `node:util.parseArgs`）。
+
+### 方式一：作为 plugin 安装（推荐给 AI agent 用户）
+
+`jirab` CLI 随 plugin 包一起分发在插件根目录 `bin/`，插件启用后自动进入 PATH，无需 `npm link`。同时附带 `jira-query-playbook` skill，让 agent 知道在什么场景用哪个命令。
+
+发布包由 GitHub Actions 构建（tag `v*` 或手动触发 CI），四种格式同时产出：
+
+| 目标 | Manifest 位置 |
+|---|---|
+| WorkBuddy / CodeBuddy | `.codebuddy-plugin/plugin.json` |
+| Claude Code | `.claude-plugin/plugin.json` |
+| Cursor | `.cursor-plugin/plugin.json` |
+| Agent Plugins 开放标准 | 根目录 `plugin.json` |
+
+CI 只上传构建产物 artifact（`buddy-plugin-packages`），不推送市场仓库。
+
+### 方式二：通过 buddy-kit 从市场安装
+
+同时拿到 CLI 和 playbook，且用户场景目录在更新时会被保留：
+
 ```bash
-npm install -g .
+npm install -g github:nico-buddy/buddy-kit
+buddy-kit catalog add gh https://github.com/nico-buddy --scan
+buddy-kit install jira-query@gh
 ```
 
-需要 Node.js >= 20.12（使用原生 `fetch` 和 `node:util.parseArgs`）。
+### 方式三：源码安装（自己改代码时用）
+
+```bash
+npm install
+npm run build
+npm link        # 让 jirab 命令全局可用
+```
 
 ## 命令
 
@@ -122,12 +151,28 @@ jirab attachment 42301 --out ./downloads/
 jirab doctor --format json
 ```
 
+## Playbook 与本地场景
+
+skill 名 `jira-query-playbook`，通用说明书在 `skills/base/SKILL.md`（路由决策树、命令约定、常见坑）。它只描述通用流程；各团队自己的 Jira 地址、常用项目 key、特殊排查流程放在同目录的 `scenarios/` 里，不写进说明书。
+
+skill 安装/更新时只替换产品文件（`SKILL.md` / `references/`），`scenarios/` 原样保留。发布包里只带空的 `INDEX.md` / `README.md` 模板，你本地写的场景不会被打包出去。
+
+运行时场景目录：
+
+```bash
+buddy-kit scenario path jira-query   # ~/.agents/skills/jira-query-playbook/scenarios
+buddy-kit scenario list jira-query
+```
+
+在 `scenarios/` 新建 `xxx.md`，并在 `INDEX.md` 登记触发条件即可，无需改 `SKILL.md`。注意：从官方 marketplace 安装的插件由工具托管，更新会整体替换目录；要让定制跨更新保留，请用 buddy-kit 管理安装。
+
 ## 开发
 
 ```bash
-npm test              # 运行测试套件（65 个测试）
+npm test              # 运行测试套件（85 个测试）
 npm run typecheck     # tsc --noEmit
 npm run build         # 编译到 dist/
+npm run bundle        # esbuild 打成单文件 dist/jirab（CI 用）
 ```
 
 ## 许可证
