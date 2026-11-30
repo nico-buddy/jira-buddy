@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "name": "jira-query",
+  "version_string": "0.1.0",
+  "description": "只读 Jira Server / Data Center 查询 CLI（jirab）与路由 playbook",
+  "cli": {
+    "bin": "jirab",
+    "path": ".",
+    "bundle": "dist/jirab"
+  },
+  "playbook": {
+    "skill": "jira-query-playbook",
+    "base": "skills/base"
+  },
+  "targets": ["workbuddy", "claude-code", "cursor", "agent-plugin"],
+  "leakRules": [
+    {
+      "name": "jira-key",
+      "pattern": "\\b[A-Z][A-Z0-9_]{1,15}-\\d{1,6}\\b",
+      "level": "warning",
+      "description": "具体 Jira issue key（示例可用，发布前确认）"
+    },
+    {
+      "name": "internal-jira-host",
+      "pattern": "jira\\.[a-z0-9-]+\\.com",
+      "level": "error",
+      "description": "内网 Jira 域名"
+    },
+    {
+      "name": "numeric-attachment-id",
+      "pattern": "\\battachment\\s+\\d{5,}\\b",
+      "level": "warning",
+      "description": "具体附件 id"
+    }
+  ]
+}
