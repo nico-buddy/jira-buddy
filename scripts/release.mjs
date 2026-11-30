@@ -4,6 +4,7 @@
 // 产物：dist/plugin/<target>/
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 const root = process.cwd();
@@ -42,7 +43,13 @@ function stripAnchors(text) {
 function buildOne(target) {
   const spec = TARGETS[target];
   const outDir = path.join(outRoot, target);
-  if (fs.existsSync(outDir)) fs.rmSync(outDir, { recursive: true, force: true });
+  // 用 rename 把旧产物移到系统临时目录让位（而非 rmSync）：
+  // 某些环境对 fs.rmSync 有回收站包装，删目录会卡住/失败；rename 到 tmpdir 不改变
+  // 「每次构建是干净目录」的语义，也不会把旧目录留在发布产物里。
+  if (fs.existsSync(outDir)) {
+    const stale = path.join(os.tmpdir(), `buddy-plugin-${cfg.name}-${target}-${Date.now()}`);
+    try { fs.renameSync(outDir, stale); } catch { /* rename 失败则原地覆盖 */ }
+  }
   fs.mkdirSync(outDir, { recursive: true });
 
   const skillName = cfg.playbook.skill;
@@ -82,19 +89,54 @@ function buildOne(target) {
     }
   }
 
-  // CLI bundle → bin/（CI 里 npm run bundle 已生成）
-  if (cfg.cli?.bundle) {
-    const bundle = path.resolve(root, cfg.cli.bundle);
-    if (!fs.existsSync(bundle)) throw new Error(`找不到 CLI bundle：${bundle}，先运行 npm run bundle`);
+  // CLI → bin/
+  // 有 bundle（标准 TS 项目，CI 里 npm run bundle 生成单文件）→ 直接复制。
+  // 无 bundle（如纯 .mjs 多文件项目）→ 把运行时所需文件复制进 bin/<bin>-src/，
+  // 再用 wrapper 调用入口，仍能做到插件启用后命令进 PATH 即可用。
+  if (cfg.cli?.bin) {
     const binDir = path.join(outDir, "bin");
     fs.mkdirSync(binDir, { recursive: true });
-    fs.copyFileSync(bundle, path.join(binDir, cfg.cli.bin));
-    fs.chmodSync(path.join(binDir, cfg.cli.bin), 0o755);
-    fs.writeFileSync(
-      path.join(binDir, `${cfg.cli.bin}.cmd`),
-      `@echo off\r\nnode "%~dp0${cfg.cli.bin}" %*\r\n`,
-      "utf8"
-    );
+    if (cfg.cli.bundle) {
+      const bundle = path.resolve(root, cfg.cli.bundle);
+      if (!fs.existsSync(bundle)) throw new Error(`找不到 CLI bundle：${bundle}，先运行 npm run bundle`);
+      fs.copyFileSync(bundle, path.join(binDir, cfg.cli.bin));
+      fs.chmodSync(path.join(binDir, cfg.cli.bin), 0o755);
+      // bundle 可能依赖「上一级」的资源目录（如 aliyun-sdk 用 __dirname/../apis 动态读取）。
+      // 只复制 config.cli.bundleDirs 白名单里的目录，不扫描 dist/ 全部内容——
+      // 否则 dist/plugin 等产物目录会被复制进 plugin 内导致无限递归。
+      const bundleDir = path.dirname(bundle);
+      for (const name of cfg.cli.bundleDirs ?? []) {
+        const s = path.join(bundleDir, name);
+        if (fs.existsSync(s)) copyDir(s, path.join(outDir, name));
+      }
+      fs.writeFileSync(
+        path.join(binDir, `${cfg.cli.bin}.cmd`),
+        `@echo off\r\nnode "%~dp0${cfg.cli.bin}" %*\r\n`,
+        "utf8"
+      );
+    } else {
+      // 无单文件 bundle：复制源码树 + wrapper。
+      const srcDir = path.join(binDir, `${cfg.cli.bin}-src`);
+      for (const name of ["bin", "src", "package.json"]) {
+        const s = path.join(root, name);
+        if (!fs.existsSync(s)) continue;
+        const d = path.join(srcDir, name);
+        if (fs.statSync(s).isDirectory()) copyDir(s, d);
+        else {
+          fs.mkdirSync(path.dirname(d), { recursive: true });
+          fs.copyFileSync(s, d);
+        }
+      }
+      const entry = ["bin", `${cfg.cli.bin}.mjs`];
+      const wrapper = `#!/usr/bin/env node\nimport { spawnSync } from "node:child_process";\nimport path from "node:path";\nimport { fileURLToPath } from "node:url";\nconst here = path.dirname(fileURLToPath(import.meta.url));\nconst entry = path.join(here, "${cfg.cli.bin}-src", ${JSON.stringify(entry.join("/"))});\nconst r = spawnSync(process.execPath, [entry, ...process.argv.slice(2)], { stdio: "inherit" });\nprocess.exit(r.status ?? 1);\n`;
+      fs.writeFileSync(path.join(binDir, cfg.cli.bin), wrapper, "utf8");
+      fs.chmodSync(path.join(binDir, cfg.cli.bin), 0o755);
+      fs.writeFileSync(
+        path.join(binDir, `${cfg.cli.bin}.cmd`),
+        `@echo off\r\nnode "%~dp0${cfg.cli.bin}" %*\r\n`,
+        "utf8"
+      );
+    }
   }
 
   // plugin.json
