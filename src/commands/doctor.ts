@@ -53,10 +53,13 @@ export async function runDoctorCommand(ctx: CommandContext): Promise<CommandResu
     return toResult(checks, 1, ctx);
   }
 
+  const perms = ctx.config.permissions;
   checks.push({
     check: "mode",
     status: "ok",
-    detail: "read-only (no write commands registered)",
+    detail: perms.configured
+      ? `${perms.mode}${perms.allow.length ? `, allow: ${perms.allow.join(",")}` : ""}${perms.deny.length ? `, deny: ${perms.deny.join(",")}` : ""}`
+      : "readonly (default; no permissions block configured)",
   });
 
   return toResult(checks, exitCode, ctx);

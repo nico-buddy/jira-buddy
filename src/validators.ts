@@ -13,17 +13,28 @@ interface OptionRule {
 const S = (arr: string[]): ReadonlySet<string> => new Set(arr);
 
 const OPTION_RULES: Record<string, OptionRule> = {
-  search:      { allowed: S(["fields", "limit", "start", "file", "expand"]) },
-  issue:       { allowed: S(["fields", "comments", "comments-limit"]) },
-  comments:    { allowed: S(["limit", "start"]) },
-  worklog:     { allowed: S(["limit", "start"]) },
-  transitions: { allowed: S([]) },
-  attachments: { allowed: S([]) },
-  attachment:  { allowed: S(["out", "force"]) },
-  me:          { allowed: S([]) },
-  doctor:      { allowed: S([]) },
-  config:      { allowed: S(["config"]) }, // only --config is meaningful for `config path`
-  completion:  { allowed: S([]) },
+  search:       { allowed: S(["fields", "limit", "start", "file", "expand"]) },
+  issue:        { allowed: S(["fields", "comments", "comments-limit"]) },
+  comments:     { allowed: S(["limit", "start"]) },
+  worklog:      { allowed: S(["limit", "start"]) },
+  changelog:    { allowed: S(["limit", "start"]) },
+  transitions:  { allowed: S([]) },
+  attachments:  { allowed: S([]) },
+  attachment:   { allowed: S(["out", "force"]) },
+  filters:      { allowed: S([]) },
+  projects:     { allowed: S([]) },
+  users:        { allowed: S(["limit"]) },
+  versions:     { allowed: S([]) },
+  me:           { allowed: S([]) },
+  doctor:       { allowed: S([]) },
+  // 写操作
+  create:       { allowed: S(["project", "issue-type", "summary", "description", "priority", "assignee", "labels", "yes"]) },
+  transition:   { allowed: S(["to", "body", "yes"]) },
+  comment:      { allowed: S(["body", "yes"]) },
+  assign:       { allowed: S(["to", "yes"]) },
+  "worklog-add":{ allowed: S(["time", "body", "started", "yes"]) },
+  config:       { allowed: S(["config"]) }, // only --config is meaningful for `config path`
+  completion:   { allowed: S([]) },
 };
 
 /** Global flags valid for every command (handled centrally, not per-command). */

@@ -1,14 +1,25 @@
+import { runAddCommentCommand } from "./commands/comment";
+import { runAddWorklogCommand } from "./commands/worklog-add";
+import { runAssignCommand } from "./commands/assign";
 import { runAttachmentCommand } from "./commands/attachment";
 import { runAttachmentsCommand } from "./commands/attachments";
+import { runChangelogCommand } from "./commands/changelog";
 import { runCommentsCommand } from "./commands/comments";
+import { runCreateCommand } from "./commands/create";
 import { runDoctorCommand } from "./commands/doctor";
+import { runFiltersCommand } from "./commands/filters";
 import { runIssueCommand } from "./commands/issue";
 import { runMeCommand } from "./commands/me";
+import { runProjectsCommand } from "./commands/projects";
 import { runSearchCommand } from "./commands/search";
+import { runTransitionCommand } from "./commands/transition";
 import { runTransitionsCommand } from "./commands/transitions";
+import { runUsersCommand } from "./commands/users";
+import { runVersionsCommand } from "./commands/versions";
 import type { CommandContext, CommandResult } from "./commands/types";
 import { runWorklogCommand } from "./commands/worklog";
 import { UsageError } from "./errors";
+import { assertPermission } from "./permissions";
 
 /** Parsed CLI option values, shared across the router and main. */
 export interface CliValues {
@@ -28,6 +39,21 @@ export interface CliValues {
   verbose?: boolean;
   help?: boolean;
   version?: boolean;
+  // 只读增强
+  query?: string;
+  // 写操作
+  yes?: boolean;
+  project?: string;
+  "issue-type"?: string;
+  summary?: string;
+  description?: string;
+  priority?: string;
+  assignee?: string;
+  labels?: string;
+  to?: string;
+  body?: string;
+  time?: string;
+  started?: string;
 }
 
 /** How positional arguments are accepted by a command. */
@@ -68,11 +94,22 @@ export const COMMANDS: Record<string, CommandDef> = {
   issue:        { handler: issueAdapter,        isList: false, args: "one" },
   comments:     { handler: commentsAdapter,     isList: true,  args: "one" },
   worklog:      { handler: worklogAdapter,      isList: true,  args: "one" },
+  changelog:    { handler: changelogAdapter,    isList: true,  args: "one" },
   transitions:  { handler: transitionsAdapter,  isList: true,  args: "one" },
   attachments:  { handler: attachmentsAdapter,  isList: true,  args: "one" },
   attachment:   { handler: attachmentAdapter,   isList: false, args: "one" },
+  filters:      { handler: filtersAdapter,      isList: true,  args: "none" },
+  projects:     { handler: projectsAdapter,     isList: true,  args: "none" },
+  users:        { handler: usersAdapter,        isList: true,  args: "one" },
+  versions:     { handler: versionsAdapter,     isList: true,  args: "one" },
   me:           { handler: meAdapter,           isList: true,  args: "none" },
   doctor:       { handler: doctorAdapter,       isList: true,  args: "none" },
+  // 写操作
+  create:       { handler: createAdapter,       isList: false, args: "none" },
+  transition:   { handler: transitionAdapter,   isList: false, args: "one" },
+  comment:      { handler: commentAdapter,      isList: false, args: "one" },
+  assign:       { handler: assignAdapter,       isList: false, args: "one" },
+  "worklog-add":{ handler: worklogAddAdapter,   isList: false, args: "one" },
 };
 
 // --- adapters: translate CliValues -> each command's own option shape ---
@@ -140,7 +177,98 @@ function doctorAdapter(ctx: CommandContext): Promise<CommandResult> {
   return runDoctorCommand(ctx);
 }
 
+// --- 只读增强 ---
+
+function changelogAdapter(ctx: CommandContext, args: string[], values: CliValues): Promise<CommandResult> {
+  const limit = limitOf(values.limit, ctx.config.guard.defaultLimit, ctx.config.guard.maxLimit, "--limit");
+  return runChangelogCommand(ctx, { issueKey: args[0], limit, startAt: Number(values.start ?? 0) });
+}
+
+function filtersAdapter(ctx: CommandContext): Promise<CommandResult> {
+  return runFiltersCommand(ctx);
+}
+
+function projectsAdapter(ctx: CommandContext): Promise<CommandResult> {
+  return runProjectsCommand(ctx);
+}
+
+function usersAdapter(ctx: CommandContext, args: string[], values: CliValues): Promise<CommandResult> {
+  const limit = limitOf(values.limit, ctx.config.guard.defaultLimit, ctx.config.guard.maxLimit, "--limit");
+  return runUsersCommand(ctx, { query: args[0] ?? values.query ?? "", limit });
+}
+
+function versionsAdapter(ctx: CommandContext, args: string[]): Promise<CommandResult> {
+  return runVersionsCommand(ctx, { projectKey: args[0] });
+}
+
+// --- 写操作 ---
+
+function createAdapter(ctx: CommandContext, _args: string[], values: CliValues): Promise<CommandResult> {
+  assertWrite(ctx, "create");
+  return runCreateCommand(ctx, {
+    project: required(values.project, "--project"),
+    issueType: values["issue-type"] ?? "Task",
+    summary: required(values.summary, "--summary"),
+    description: values.description,
+    priority: values.priority,
+    assignee: values.assignee === "none" ? undefined : values.assignee,
+    labels: values.labels ? values.labels.split(",").map((s) => s.trim()).filter(Boolean) : undefined,
+    dryRun: !values.yes,
+  });
+}
+
+function transitionAdapter(ctx: CommandContext, args: string[], values: CliValues): Promise<CommandResult> {
+  assertWrite(ctx, "transition");
+  return runTransitionCommand(ctx, {
+    issueKey: args[0],
+    transitionId: required(values.to, "--to"),
+    comment: values.body,
+    dryRun: !values.yes,
+  });
+}
+
+function commentAdapter(ctx: CommandContext, args: string[], values: CliValues): Promise<CommandResult> {
+  assertWrite(ctx, "comment");
+  return runAddCommentCommand(ctx, {
+    issueKey: args[0],
+    body: required(values.body, "--body"),
+    dryRun: !values.yes,
+  });
+}
+
+function assignAdapter(ctx: CommandContext, args: string[], values: CliValues): Promise<CommandResult> {
+  assertWrite(ctx, "assign");
+  const to = required(values.to, "--to");
+  return runAssignCommand(ctx, {
+    issueKey: args[0],
+    assignee: to.toLowerCase() === "none" ? null : to,
+    dryRun: !values.yes,
+  });
+}
+
+function worklogAddAdapter(ctx: CommandContext, args: string[], values: CliValues): Promise<CommandResult> {
+  assertWrite(ctx, "worklog-add");
+  return runAddWorklogCommand(ctx, {
+    issueKey: args[0],
+    timeSpent: required(values.time, "--time"),
+    comment: values.body,
+    started: values.started,
+    dryRun: !values.yes,
+  });
+}
+
 // --- helpers ---
+
+function assertWrite(ctx: CommandContext, command: string): void {
+  assertPermission(ctx.config.permissions, command);
+}
+
+function required(value: string | undefined, flag: string): string {
+  if (value === undefined || value.trim() === "") {
+    throw new UsageError(`${flag} is required`);
+  }
+  return value;
+}
 
 function limitOf(raw: string | undefined, fallback: number, max: number, flag: string): number {
   const n = positiveInteger(raw, flag) ?? fallback;

@@ -10,12 +10,18 @@ import {
 } from "../errors";
 import type {
   JiraAttachment,
+  JiraChangelogResponse,
+  JiraCommentCreateResponse,
   JiraCommentsResponse,
+  JiraCreateResponse,
+  JiraFilter,
   JiraIssue,
+  JiraProject,
   JiraSearchResponse,
   JiraServerInfo,
   JiraTransitionsResponse,
   JiraUser,
+  JiraVersion,
   JiraWorklogsResponse,
 } from "./types";
 
@@ -34,6 +40,14 @@ export interface DownloadedAttachment {
   mimeType: string;
 }
 
+export interface WriteAudit {
+  command: string;
+  operation: string;
+  target: string;
+  payload: Record<string, unknown>;
+  dryRun: boolean;
+}
+
 export interface JiraClient {
   serverInfo(): Promise<JiraServerInfo>;
   myself(): Promise<JiraUser>;
@@ -44,6 +58,20 @@ export interface JiraClient {
   transitions(issueKey: string): Promise<JiraTransitionsResponse>;
   attachment(attachmentId: string): Promise<JiraAttachment>;
   downloadAttachment(attachment: JiraAttachment, destination: string, options?: { force?: boolean }): Promise<DownloadedAttachment>;
+
+  // 只读增强
+  changelog(issueKey: string, startAt: number, limit: number): Promise<JiraChangelogResponse>;
+  filters(): Promise<JiraFilter[]>;
+  projects(): Promise<JiraProject[]>;
+  users(query: string, limit: number): Promise<JiraUser[]>;
+  versions(projectKey: string): Promise<JiraVersion[]>;
+
+  // 写操作（命令层负责 dry-run 闸门与权限校验；这里只发真实请求）
+  createIssue(fields: Record<string, unknown>): Promise<JiraCreateResponse>;
+  transitionIssue(issueKey: string, transitionId: string, comment?: string): Promise<void>;
+  addComment(issueKey: string, body: string): Promise<JiraCommentCreateResponse>;
+  assignIssue(issueKey: string, assignee: string | null): Promise<void>;
+  addWorklog(issueKey: string, body: Record<string, unknown>): Promise<unknown>;
 }
 
 export function createJiraClient(config: ResolvedConfig): JiraClient {
@@ -199,6 +227,80 @@ export function createJiraClient(config: ResolvedConfig): JiraClient {
 
     attachment(attachmentId) {
       return request<JiraAttachment>(`/rest/api/2/attachment/${encodeURIComponent(attachmentId)}`);
+    },
+
+    // --- 只读增强 ---
+
+    changelog(issueKey, startAt, limit) {
+      const query = new URLSearchParams({
+        startAt: String(startAt),
+        maxResults: String(limit),
+      });
+      return request<JiraChangelogResponse>(
+        `/rest/api/2/issue/${encodeURIComponent(issueKey)}/changelog?${query.toString()}`
+      );
+    },
+
+    filters() {
+      return request<JiraFilter[]>("/rest/api/2/filter/favourite");
+    },
+
+    projects() {
+      return request<JiraProject[]>("/rest/api/2/project");
+    },
+
+    users(query, limit) {
+      const params = new URLSearchParams({ username: query, maxResults: String(limit) });
+      return request<JiraUser[]>(`/rest/api/2/user/search?${params.toString()}`);
+    },
+
+    versions(projectKey) {
+      return request<JiraVersion[]>(
+        `/rest/api/2/project/${encodeURIComponent(projectKey)}/versions`
+      );
+    },
+
+    // --- 写操作 ---
+
+    createIssue(fields) {
+      return request<JiraCreateResponse>("/rest/api/2/issue", {
+        method: "POST",
+        body: { fields },
+      });
+    },
+
+    transitionIssue(issueKey, transitionId, comment) {
+      return request<void>(
+        `/rest/api/2/issue/${encodeURIComponent(issueKey)}/transitions`,
+        {
+          method: "POST",
+          body: {
+            transition: { id: transitionId },
+            ...(comment ? { comment: { body: comment } } : {}),
+          },
+        }
+      );
+    },
+
+    addComment(issueKey, body) {
+      return request<JiraCommentCreateResponse>(
+        `/rest/api/2/issue/${encodeURIComponent(issueKey)}/comment`,
+        { method: "POST", body: { body } }
+      );
+    },
+
+    assignIssue(issueKey, assignee) {
+      return request<void>(
+        `/rest/api/2/issue/${encodeURIComponent(issueKey)}/assignee`,
+        { method: "PUT", body: assignee === null ? null : { name: assignee } }
+      );
+    },
+
+    addWorklog(issueKey, body) {
+      return request<unknown>(
+        `/rest/api/2/issue/${encodeURIComponent(issueKey)}/worklog`,
+        { method: "POST", body }
+      );
     },
 
     async downloadAttachment(attachment, destination, options) {

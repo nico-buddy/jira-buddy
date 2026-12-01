@@ -128,3 +128,70 @@ export interface JiraServerInfo {
   buildNumber?: number;
   serverTitle?: string;
 }
+
+// --- 只读增强 ---
+
+export interface JiraChangelogItem {
+  field?: string;
+  fieldtype?: string;
+  from?: string | null;
+  fromString?: string | null;
+  to?: string | null;
+  toString?: string | null;
+}
+
+export interface JiraHistoryEntry {
+  id?: string;
+  author?: JiraUser;
+  created?: string;
+  items?: JiraChangelogItem[];
+}
+
+export interface JiraChangelogResponse {
+  startAt?: number;
+  maxResults?: number;
+  total?: number;
+  histories?: JiraHistoryEntry[];
+}
+
+export interface JiraFilter {
+  id?: string;
+  name?: string;
+  jql?: string;
+  description?: string;
+  owner?: JiraUser;
+  favourite?: boolean;
+  self?: string;
+}
+
+export interface JiraProject {
+  id?: string;
+  key?: string;
+  name?: string;
+  projectTypeKey?: string;
+  lead?: JiraUser;
+}
+
+export interface JiraVersion {
+  id?: string;
+  name?: string;
+  description?: string;
+  archived?: boolean;
+  released?: boolean;
+  releaseDate?: string;
+}
+
+// --- 写操作返回 ---
+
+export interface JiraCreateResponse {
+  id?: string;
+  key?: string;
+  self?: string;
+}
+
+export interface JiraCommentCreateResponse {
+  id?: string;
+  author?: JiraUser;
+  body?: unknown;
+  created?: string;
+}

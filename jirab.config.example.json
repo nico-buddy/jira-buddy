@@ -20,5 +20,10 @@
     "enabled": false,
     "path": "",
     "maxBytes": 10485760
+  },
+  "permissions": {
+    "mode": "readonly",
+    "allow": [],
+    "deny": []
   }
 }

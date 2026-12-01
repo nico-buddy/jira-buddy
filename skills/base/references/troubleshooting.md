@@ -15,7 +15,7 @@ jirab doctor --format json
 | auth | 缺 token 或用户名/密码；`token`/`basic` 后面括号里是来源（`env`/`jirab.config.json`/`~/.zcode`/`dock`/`mixed`） |
 | server | 内网/VPN 不通，或 Jira 版本接口不可达 |
 | identity | 凭据错误、账号被禁用、或 REST 权限受限 |
-| mode | 固定为 `read-only`，不是错误 |
+| mode | 显示当前权限模式与 allow/deny：`readonly`（默认，不是错误）/ `readwrite`，已配置时附带 `allow:` / `deny:` 列表；写命令前必须是 `readwrite` |
 
 ## 按错误码/退出码
 
@@ -25,13 +25,13 @@ jirab doctor --format json
 - 缺凭据：token（`JIRAB_TOKEN`）或 `JIRAB_USERNAME`+`JIRAB_PASSWORD` 二选一。
 - 配置里出现 `profiles`：jirab 只支持单实例，把字段平铺到顶层。
 - `--limit` 超过 100、非正整数，或对不支持的命令使用 `--limit/--start/--fields/--comments/--comments-limit/--file/--out/--force`。
-- `--format csv|tsv` 用于 `issue/me/attachment/config`：这些是详情类命令，只支持 table/json。
+- `--format csv|tsv` 只能用于列表命令（详见 command reference）；`issue`/`attachment`/`config` 是详情类命令，只支持 table/json。写命令也只支持 table/json。
 - 下载目标已存在且没给 `--force`。
 - 注意：exit 2 且 `--format json` 时错误 envelope 在 **stdout**；table/csv 时在 **stderr**。
 
 ### `HTTP` / exit 1
 
-- **401**：凭据错误或过期。更新来源（dock 的 Jira 应用、`jirab.config.json` 的 `passwordEnv`、或环境变量），不要回显密码；改完再 `doctor`。
+- **401**：凭据错误或过期。更新来源（dock 的 Jira 应用、`jirab.config.json` 的 `passwordEnv`、或环境变量），不要回显密码；改完再 `doctor`。**CLI 不会自动重放失败的请求**，尤其写命令不要在脚本里循环重试。
 - **403**：账号能登录但无 issue/项目权限。不要循环重试；告知用户缺权限或换有权限的账号。
 - **404 / `NOT_FOUND`**：issue key、附件 id 不存在，或指向了别的 Jira 实例。先用 `search` 确认 key。
 - **400**：JQL 语法/字段错误。Jira 的 `errorMessages` 会带原因，例如字段名拼错、`parent` 用在不支持的 issue 类型。
@@ -50,6 +50,32 @@ jirab doctor --format json
 - 大附件下载超时会失败，不会留下半文件（先整块读完再写盘）。
 - 反复超时先收窄 JQL 或换更小的时间范围，而不是无限调大超时。
 
+### `PERMISSION` / exit 5（写命令被拒绝）
+
+- 写命令（`create` / `transition` / `comment` / `assign` / `worklog-add`）在 `permissions.mode=readonly`（默认）下会被直接拒绝。**这是预期的安全行为，不是 bug**，而且**不会发任何 HTTP 请求**；不要重试或换写法绕过。
+- 先 `jirab doctor --format json`，看 `data.checks` 的 `mode` 行确认当前模式与 allow/deny 列表。
+- 检查配置文件顶层的 `permissions`：
+  - 放开写入：`{ "mode": "readwrite", "allow": [], "deny": [] }`；
+  - `allow` 非空时只允许列出的操作 id：`issue.create` / `issue.transition` / `issue.comment` / `issue.assign` / `worklog.add`；
+  - `deny` 优先于 allow，支持 `*` 通配（如 `worklog.*`、`*`），命中即拒绝；
+  - 模式值写错（如 `read-write`）会按配置错误 exit 2，不是 exit 5，用 `doctor` 确认是否生效。
+- 权限通过也不代表会提交：写命令默认仍是 dry-run，还要 `--yes`。
+
+## 写命令问题
+
+### dry-run 没有生效（命令成功但 Jira 没变化）
+
+- 写命令**默认 dry-run**：不加 `--yes` 时只返回 `data.request.body` 预览，**不发任何写请求**，返回 `dryRun:true` 和 `message: "dry-run: ..."`。
+- 真正提交要加 `--yes`；提交成功返回 `dryRun:false` 和 `result`。
+- 不要把 dry-run 的成功输出当成"已创建/已修改"。加 `--yes` 前应先让用户确认 `request.body`。
+
+### 提交后报错但不确定是否生效
+
+- 写请求可能已经到达 Jira，**不要盲目重试**（会造成重复 issue / 评论 / 工时，或重复流转）。
+- 先用只读命令读回确认：`jirab issue <KEY> --format json`；必要时再看 `jirab comments <KEY>` / `jirab worklog <KEY>` / `jirab changelog <KEY>`。
+- 确认确实未生效再决定是否重做；原始错误看失败 JSON 的 `reason`。
+- 401 不会自动重放：更新凭据来源后重新 `doctor`，不要在脚本里循环重试写命令。
+
 ## 结果不符合预期
 
 - **`count: 0` 但 `total > 0`**：本页没数据，用 `--start` 翻页。
@@ -61,7 +87,7 @@ jirab doctor --format json
 - **`text ~` 命中上千条**：词太宽。加 `project`、`created >= -7d` 等条件，或先 `--limit 5` 判断相关性，不要直接翻几百页。
 - **`issue` 的 Description 带 `!image-xxx.png!`**：Jira Server 的 wiki markup，CLI 不渲染。需要图片走 `attachments` → `attachment`。
 - **评论数为 0**：Jira 不返回被删除/无权限的评论；确认 key 正确。
-- **工时数为 0**：该 issue 没登记过工时，或项目关闭了时间跟踪/无 `Work On Issues` 权限。CLI 只读，不能补登记。
+- **工时数为 0**：该 issue 没登记过工时，或项目关闭了时间跟踪/无 `Work On Issues` 权限。需要补登记用写命令 `worklog-add`（需 `mode=readwrite` 并在用户确认后加 `--yes`）。
 
 ## 附件问题
 
@@ -88,9 +114,9 @@ jirab doctor --format json
 ```bash
 jirab --version
 # command not found:
-cd /d D:\workspace\tools\jiraBuddy && npm link
+cd /d <project-root> && npm link
 # 或直接用绝对路径:
-node D:\workspace\tools\jiraBuddy\dist\cli.js --version
+node <project-root>\dist\cli.js --version
 ```
 
-源码改动后重新构建：`cd /d D:\workspace\tools\jiraBuddy && npm run build`。
+源码改动后重新构建：`cd /d <project-root> && npm run build`。

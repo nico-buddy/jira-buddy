@@ -1,6 +1,7 @@
 export type ErrorCode =
   | "USAGE"
   | "CONFIG"
+  | "PERMISSION"
   | "HTTP"
   | "NOT_FOUND"
   | "CONNECTION"
@@ -18,6 +19,13 @@ export class ConfigError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "ConfigError";
+  }
+}
+
+export class PermissionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PermissionError";
   }
 }
 
@@ -64,6 +72,7 @@ export function describeError(err: unknown): string {
 export function errorCodeFor(err: unknown): ErrorCode {
   if (err instanceof UsageError) return "USAGE";
   if (err instanceof ConfigError) return "CONFIG";
+  if (err instanceof PermissionError) return "PERMISSION";
   if (err instanceof JiraTimeoutError) return "TIMEOUT";
   if (err instanceof JiraConnectionError) return "CONNECTION";
   if (err instanceof JiraHttpError) return err.status === 404 ? "NOT_FOUND" : "HTTP";
@@ -78,6 +87,7 @@ export function errorCodeFor(err: unknown): ErrorCode {
 }
 
 export function exitCodeFor(err: unknown): number {
+  if (err instanceof PermissionError) return 5;
   if (err instanceof UsageError || err instanceof ConfigError) return 2;
   if (err instanceof JiraTimeoutError) return 4;
   if (err instanceof JiraConnectionError) return 3;

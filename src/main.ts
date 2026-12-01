@@ -249,6 +249,21 @@ function parseCliArgs(argv: string[]): { values: CliValues; positionals: string[
         verbose: { type: "boolean", short: "v" },
         help: { type: "boolean", short: "h" },
         version: { type: "boolean", short: "V" },
+        // 只读增强
+        query: { type: "string" },
+        // 写操作
+        yes: { type: "boolean" },
+        project: { type: "string" },
+        "issue-type": { type: "string" },
+        summary: { type: "string" },
+        description: { type: "string" },
+        priority: { type: "string" },
+        assignee: { type: "string" },
+        labels: { type: "string" },
+        to: { type: "string" },
+        body: { type: "string" },
+        time: { type: "string" },
+        started: { type: "string" },
       },
     });
     return { values: parsed.values as CliValues, positionals: parsed.positionals };
@@ -312,21 +327,35 @@ async function maybeAudit(
   if (warning) stderr.write(`warning: ${warning}\n`);
 }
 
-const HELP = `jirab — read-only Jira CLI for humans and AI agents
+const HELP = `jirab — Jira CLI for humans and AI agents (reads always on; writes gated)
 
 Usage:
   jirab <command> [arguments] [options]
 
-Commands:
+Read commands:
   search <jql|->        Run a JQL search (pass JQL, - for stdin, or --file)
   issue <KEY>           Show one issue (alias: get)
   comments <KEY>        List comments on an issue
   worklog <KEY>         List worklogs (time tracking) on an issue
+  changelog <KEY>       List issue change history
   transitions <KEY>     List available workflow transitions
   attachments <KEY>     List attachments on an issue
   attachment <ID>       Download one attachment by id
+  filters               List favourite saved JQL filters
+  projects              List visible projects
+  users <query>         Search users by username/name
+  versions <PROJECT>    List project versions
   me                    Show the Jira account in use
-  doctor                Check config, connectivity and authentication
+  doctor                Check config, connectivity, auth and permissions
+
+Write commands (need permissions.mode=readwrite; --yes to submit):
+  create                Create an issue (--project --summary [--issue-type ...])
+  transition <KEY>      Apply a workflow transition (--to <id>)
+  comment <KEY>         Add a comment (--body <text>)
+  assign <KEY>          Assign or unassign (--to <user|none>)
+  worklog-add <KEY>     Log work (--time <2h> [--comment ...])
+
+Utility:
   config path           Print the config file in use
   completion <shell>    Print shell completion script (bash|zsh|fish)
 
@@ -348,8 +377,22 @@ Options:
   -h, --help                Show this help
   -V, --version             Show version
 
+Write flags:
+      --yes                 Actually submit (writes are dry-run by default)
+      --project <KEY>       Project key (create)
+      --issue-type <name>   Issue type name (create, default: Task)
+      --summary <text>      Issue summary (create)
+      --description <text>  Issue description (create)
+      --priority <name>     Priority name (create)
+      --assignee <user>     Assignee (create)
+      --labels <a,b>        Labels (create)
+      --to <id|user>        Transition id (transition) or user (assign)
+      --body <text>         Comment body (comment/transition/worklog-add)
+      --time <2h>           Time spent (worklog-add)
+      --started <iso>       Worklog start time (worklog-add)
+
 Exit codes:
-  0 ok | 1 Jira request | 2 usage/config | 3 connection | 4 timeout | 130 interrupted
+  0 ok | 1 Jira request | 2 usage/config | 3 connection | 4 timeout | 5 permission | 130 interrupted
 
 Config discovery:
   --config > $JIRAB_CONFIG > ./jirab.config.json > user config
@@ -371,6 +414,16 @@ Examples:
   jirab comments DEMO-28645 --limit 20 --format csv
   jirab worklog DEMO-28645 --limit 20 --format json --json-compact
   jirab transitions DEMO-28645
-  jirab attachments DEMO-28645
+  jirab changelog DEMO-28645
+  jirab projects
+  jirab users alice
+  jirab versions DEMO
   jirab attachment 42301 --out ./downloads/
-  jirab doctor --format json`;
+  jirab doctor --format json
+
+  # writes need permissions.mode=readwrite in config; dry-run by default
+  jirab create --project DEMO --summary "New bug" --issue-type Bug
+  jirab transition DEMO-1 --to 31 --yes
+  jirab comment DEMO-1 --body "Fixed in v2" --yes
+  jirab assign DEMO-1 --to alice --yes
+  jirab worklog-add DEMO-1 --time 2h --yes`;

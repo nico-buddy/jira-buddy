@@ -1,7 +1,7 @@
 {
   "name": "jira-buddy",
   "version": "0.1.0",
-  "description": "Read-only Jira CLI for humans and AI agents",
+  "description": "Jira CLI for humans and AI agents: read commands always on, writes gated by permissions and dry-run",
   "bin": {
     "jirab": "dist/cli.js"
   },
@@ -23,7 +23,8 @@
   "keywords": [
     "jira",
     "cli",
-    "read-only",
+    "readwrite",
+    "dry-run",
     "mcp-alternative"
   ],
   "license": "ISC",

@@ -2,7 +2,7 @@
   "version": 1,
   "name": "jira-query",
   "version_string": "0.1.0",
-  "description": "只读 Jira Server / Data Center 查询 CLI（jirab）与路由 playbook",
+  "description": "Jira Server / Data Center CLI（jirab）：只读命令默认开放，写命令需 readwrite 权限且默认 dry-run；配套路由 playbook",
   "cli": {
     "bin": "jirab",
     "path": ".",

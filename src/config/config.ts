@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { ConfigError } from "../errors";
+import { parsePermissions, type ResolvedPermissions } from "../permissions";
 
 export type OutputFormat = "auto" | "table" | "json" | "csv" | "tsv";
 
@@ -43,6 +44,7 @@ export interface ResolvedConfig {
   guard: GuardSettings;
   output: OutputSettings;
   audit: AuditSettings;
+  permissions: ResolvedPermissions;
   configPath: string | null;
 }
 
@@ -75,6 +77,7 @@ interface ConfigFile {
   guard?: unknown;
   output?: unknown;
   audit?: unknown;
+  permissions?: unknown;
 }
 
 const DEFAULT_FIELDS = ["summary", "status", "issuetype", "priority", "assignee", "updated"];
@@ -154,6 +157,7 @@ export function loadConfig(
     guard: resolveGuardSettings(file.guard, env, zcode, dock),
     output: resolveOutputSettings(file.output, env, overrides),
     audit: resolveAuditSettings(file.audit, env, overrides),
+    permissions: parsePermissions(file.permissions),
     configPath,
   };
 }

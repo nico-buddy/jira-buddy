@@ -12,14 +12,18 @@ export function runCompletionCommand(shell: string): CommandResult {
 }
 
 const COMMANDS = [
-  "search", "issue", "get", "comments", "worklog", "transitions",
-  "attachments", "attachment", "me", "doctor", "config", "completion",
+  "search", "issue", "get", "comments", "worklog", "changelog", "transitions",
+  "attachments", "attachment", "filters", "projects", "users", "versions",
+  "me", "doctor", "config", "completion",
+  "create", "transition", "comment", "assign", "worklog-add",
 ];
 
 const OPTIONS = [
   "--config", "--fields", "--format", "--limit", "--start",
   "--comments", "--comments-limit", "--file", "--out", "--force",
   "--expand", "--audit-log", "--json-compact", "--verbose", "--help", "--version",
+  "--yes", "--project", "--issue-type", "--summary", "--description",
+  "--priority", "--assignee", "--labels", "--to", "--body", "--time", "--started",
 ];
 
 const BASH_SCRIPT = `# jirab bash completion

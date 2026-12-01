@@ -1,6 +1,6 @@
-# jirab — 面向人和 AI agent 的只读 Jira CLI
+# jirab — 面向人和 AI agent 的 Jira CLI（默认只读，写操作受权限闸门控制）
 
-一个轻量、低依赖的 Jira Server / Data Center 命令行客户端。设计上只读：没有创建、更新、流转或删除命令。既能在终端被人直接使用，也能被流水线里的 AI agent 调用。
+一个轻量、低依赖的 Jira Server / Data Center 命令行客户端。读命令默认可用；写命令默认关闭，需通过权限闸门显式开启。既能在终端被人直接使用，也能被流水线里的 AI agent 调用。
 
 ## 安装
 
@@ -47,13 +47,23 @@ npm link        # 让 jirab 命令全局可用
 | `issue <KEY>` | 查看单个 issue（别名：`get`） |
 | `comments <KEY>` | 列出 issue 评论 |
 | `worklog <KEY>` | 列出 issue 工作日志（时间跟踪） |
+| `changelog <KEY>` | 查看 issue 变更历史（changelog） |
 | `transitions <KEY>` | 列出可用的工作流流转 |
 | `attachments <KEY>` | 列出 issue 附件 |
 | `attachment <ID>` | 按 id 下载单个附件 |
 | `me` | 显示当前 Jira 账号 |
-| `doctor` | 检查配置、连通性和认证 |
+| `filters` | 列出已保存的过滤器 |
+| `projects` | 列出项目 |
+| `users <query>` | 按查询搜索用户 |
+| `versions <PROJECT>` | 列出项目的版本 |
+| `doctor` | 检查配置、连通性、认证和权限模式 |
 | `config path` | 打印生效的配置文件路径 |
 | `completion <shell>` | 输出 shell 补全脚本（bash、zsh、fish） |
+| `create --project <KEY> --summary <text> [--issue-type <name>] [--description ...] [--priority ...] [--assignee ...] [--labels a,b]` | 创建 issue（写操作；默认 dry-run） |
+| `transition <KEY> --to <id> [--body <comment>]` | 流转 issue（写操作；默认 dry-run） |
+| `comment <KEY> --body <text>` | 添加评论（写操作；默认 dry-run） |
+| `assign <KEY> --to <user\|none>` | 指派 issue（写操作；默认 dry-run） |
+| `worklog-add <KEY> --time <2h> [--body <comment>] [--started <iso>]` | 添加工作日志（写操作；默认 dry-run） |
 
 ## 配置
 
@@ -83,7 +93,8 @@ jirab 按**四个来源**解析凭据，优先级从高到低：
     "requestTimeoutMs": 30000
   },
   "output": { "format": "auto", "maxColWidth": 60 },
-  "audit": { "enabled": false, "path": "" }
+  "audit": { "enabled": false, "path": "" },
+  "permissions": { "mode": "readonly", "allow": [], "deny": [] }
 }
 ```
 
@@ -102,6 +113,43 @@ jirab 刻意**不**支持配置文件里的 `profiles` 键。需要多环境时�
 用户级配置位置：
 - **Windows**：`%APPDATA%\jirab\config.json`
 - **Linux/macOS**：`$XDG_CONFIG_HOME/jirab/config.json` 或 `~/.config/jirab/config.json`
+
+## 写操作与权限
+
+jirab **默认只读**：读命令只需凭据即可使用；写命令默认关闭，由配置文件顶层的 `permissions` 块统一管控。
+
+```json
+{
+  "baseUrl": "<jira-base-url>",
+  "tokenEnv": "JIRAB_TOKEN",
+  "permissions": {
+    "mode": "readwrite",
+    "allow": ["issue.create", "issue.comment", "worklog.add"],
+    "deny": ["issue.transition"]
+  }
+}
+```
+
+- `mode` 取 `readonly`（默认）或 `readwrite`。在 `readonly` 下，任何写命令都会以退出码 `5` 结束，JSON 输出中 `code` 为 `"PERMISSION"`，并且**不会发出任何 HTTP 请求**。
+- `allow` / `deny` 是操作 id 列表，`*` 表示通配；`deny` 始终优先。在 `mode: "readwrite"` 下，写操作默认放行（被 `deny` 命中的除外）；非空的 `allow` 会把范围收窄到列出的 id（`allow: []` 不施加额外限制）。
+- 操作 id：`issue.create`、`issue.transition`、`issue.comment`、`issue.assign`、`worklog.add`。
+- `401` 响应不会被重放——CLI 直接失败，不会拿凭据重试。
+- `jirab doctor` 会显示当前生效的权限模式。
+
+所有写命令**默认 dry-run**：只打印将要发送的请求体，不做任何修改。加 `--yes` 才会真正提交。
+
+```bash
+jirab create --project <KEY> --summary "示例摘要"           # 仅预览
+jirab comment <KEY> --body "示例评论" --yes                 # 真正提交
+```
+
+| 写命令 | 操作 id |
+|---------|-------------|
+| `create` | `issue.create` |
+| `transition <KEY>` | `issue.transition` |
+| `comment <KEY>` | `issue.comment` |
+| `assign <KEY>` | `issue.assign` |
+| `worklog-add <KEY>` | `worklog.add` |
 
 ## 输出格式
 
@@ -133,6 +181,7 @@ jirab 刻意**不**支持配置文件里的 `profiles` 键。需要多环境时�
 | 2 | 用法 / 配置错误 |
 | 3 | 连接错误 |
 | 4 | 超时 |
+| 5 | 权限被拒（写命令被权限配置拦截） |
 | 130 | 中断（SIGINT） |
 
 ## 示例
@@ -145,7 +194,12 @@ jirab issue DEMO-28645
 jirab issue DEMO-28645 --comments --comments-limit 20
 jirab comments DEMO-28645 --limit 20 --format csv
 jirab worklog DEMO-28645 --limit 20 --format json
+jirab changelog <KEY>
 jirab transitions DEMO-28645
+jirab filters --format json
+jirab projects
+jirab users <query>
+jirab versions <PROJECT>
 jirab attachments DEMO-28645
 jirab attachment 42301 --out ./downloads/
 jirab doctor --format json
@@ -169,7 +223,7 @@ buddy-kit scenario list jira-query
 ## 开发
 
 ```bash
-npm test              # 运行测试套件（85 个测试）
+npm test              # 运行测试套件（107 个测试）
 npm run typecheck     # tsc --noEmit
 npm run build         # 编译到 dist/
 npm run bundle        # esbuild 打成单文件 dist/jirab（CI 用）
